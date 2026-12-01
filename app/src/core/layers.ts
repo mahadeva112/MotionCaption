@@ -4,9 +4,9 @@
 //
 // The conversions undo what the bridge writes (MotionCaption.lua style_text / shade):
 // outline Thickness2 = width, SoftnessX2 = soft × 8, shadow SoftnessX3 = blur × 16 and Offset3 = distance × 0.02,
-// box ExtendHorizontal4 = pad × 0.4.
+// box ExtendHorizontal4 = padX × 0.4, ExtendVertical4 = padY × 0.25, Offset4 = (dx, dy) × 0.1, SoftnessX4 = soft × 16.
 
-import { outlineOf, STROKE_THICK, type Align, type Look, type Rgb } from './look.ts'
+import { BOX_MOVE, outlineOf, STROKE_THICK, type Align, type Look, type Rgb } from './look.ts'
 import type { Cue } from './srt.ts'
 
 export type RawInputs = Record<string, number | string | readonly [number, number]>
@@ -73,6 +73,15 @@ export function lookOfLayer(raw: RawInputs): Partial<Look> {
     round: round(num(raw, 'Round4', 0.3), 3),
     pad: round(num(raw, 'ExtendHorizontal4', 0.12) / 0.4, 3),
   }
+  const bv = num(raw, 'ExtendVertical4', NaN)
+  if (Number.isFinite(bv)) look.box.padY = round(bv / 0.25, 3)
+  // Level 0 (Text) is one box round it all; Text+'s own default, Line, is a box per line
+  const lv = num(raw, 'Level4', NaN)
+  if (Number.isFinite(lv) && lv !== 0) look.box.cover = 'line'
+  const bo = pair(raw, 'Offset4')
+  if (bo && (bo[0] || bo[1])) { look.box.dx = round(bo[0] / BOX_MOVE, 3); look.box.dy = round(bo[1] / BOX_MOVE, 3) }
+  const bs = num(raw, 'SoftnessX4', 0)
+  if (bs) look.box.soft = round(bs / 16, 3)
   return look
 }
 

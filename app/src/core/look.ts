@@ -30,7 +30,7 @@ export interface Look {
   fill: Rgb
   outline: Outline
   shadow: { on: boolean; blur: number; distance: number; opacity: number; color: Rgb }
-  box: { on: boolean; color: Rgb; opacity: number; round: number; pad: number }
+  box: Box
   /** Optional full-frame backing for finished clips and template previews. */
   backdrop: { on: boolean; mode: BackdropMode; color: Rgb; color2: Rgb; angle: number; opacity: number; src: string; fit: BackdropFit }
   /** 0–8, rows top to bottom: 0 top-left … 4 middle … 7 bottom-centre */
@@ -55,6 +55,39 @@ export interface Look {
   /** Shapes drawn with the text, e.g. an accent bar or a corner frame (Finished clips) */
   deco: readonly Deco[]
 }
+
+/**
+ * The box behind the text. Older looks have only `pad`, for both ways; padX / padY then follow it.
+ * The rest are optional too, so older saved looks and templates keep working (boxOf fills them in).
+ */
+export interface Box {
+  on: boolean
+  color: Rgb
+  opacity: number
+  /** Corners, in Text+ Round */
+  round: number
+  /** Room around the text, both ways (older looks) */
+  pad: number
+  /** Room at each side and above / below (Text+ ExtendHorizontal / ExtendVertical, see BOX_EXTEND) */
+  padX?: number
+  padY?: number
+  /** One box round the whole text, or one per line (Text+ Level Text / Line) */
+  cover?: BoxCover
+  /** Every caption's box this wide, as a share of the frame width (0: as wide as the text) */
+  fixed?: number
+  /** Moved from the text, in tenths of Text+'s unit (x right, y up) */
+  dx?: number
+  dy?: number
+  /** Soft edge (Text+ Softness, as the shadow's blur) */
+  soft?: number
+  /** A line round the box, in twentieths of Text+'s unit (Finished clips) */
+  border?: number
+  borderColor?: Rgb
+}
+export type BoxCover = 'block' | 'line'
+/** Text+ Offset4 per step of Box dx / dy, and the border's width per step, in Text+'s unit */
+export const BOX_MOVE = 0.1
+export const BOX_BORDER = 0.05
 
 /**
  * A shape drawn with the text by the app (Finished clips only; Text+ leaves it out). It is
@@ -385,4 +418,11 @@ export function countUp(text: string, t: number, from: number): string {
 }
 
 /** An outline with the settings older saved looks do not have */
+export const boxOf = (b: Partial<Box> | undefined): Required<Box> => {
+  const x = { ...DEFAULT_LOOK.box, ...b }
+  return {
+    ...x, padX: x.padX ?? x.pad, padY: x.padY ?? x.pad, cover: x.cover ?? 'block', fixed: x.fixed ?? 0,
+    dx: x.dx ?? 0, dy: x.dy ?? 0, soft: x.soft ?? 0, border: x.border ?? 0, borderColor: x.borderColor ?? [1, 1, 1],
+  }
+}
 export const outlineOf = (o: Partial<Outline> | undefined): Outline => ({ ...DEFAULT_LOOK.outline, ...o })
