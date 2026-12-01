@@ -32,6 +32,24 @@ describe('Text+ layers', () => {
     expect(l.align).toBe('left')
   })
 
+  it('undoes the box’s height, level, offset and softness', () => {
+    const l = lookOfLayer({ Enabled4: 1, ExtendHorizontal4: 0.4, ExtendVertical4: 0.5, Level4: 1, Offset4: [0.2, -0.1], SoftnessX4: 8 })
+    expect(l.box).toMatchObject({ pad: 1, padY: 2, cover: 'line', dx: 2, dy: -1, soft: 0.5 })
+  })
+
+  it('sends width, height, per-line boxes and a fixed width', () => {
+    const cue = { n: 1, index: 1, startMs: 0, endMs: 2000, raw: 'Hi', text: 'Hi', line: 0 }
+    const box = (b: Partial<typeof DEFAULT_LOOK.box>) => compileCue(cue, 'fade', { look: { ...DEFAULT_LOOK, box: { ...DEFAULT_LOOK.box, on: true, ...b } } }).look.box
+    // Older looks: pad both ways
+    expect(box({ pad: 0.5 })).toEqual({ color: [0, 0, 0], opacity: 0.55, round: 0.3, pad: 0.5 })
+    expect(box({ padX: 2, padY: 0.1, cover: 'line', border: 1 })).toMatchObject({ pad: 2, padY: 0.1, line: true, border: { width: 1, color: [1, 1, 1] } })
+    // A fixed width fills what the text leaves, and a box of the whole text
+    const wide = box({ fixed: 0.9, cover: 'line' })!
+    expect(wide.pad).toBeGreaterThan(2)
+    expect(wide.line).toBeUndefined()
+    expect(box({ fixed: 0.01 })!.pad).toBe(0)
+  })
+
   it('leaves out MotionCaption’s own captions and empty layers, in time order', () => {
     const got = usableLayers([
       layer({ start: 3000, end: 4000, text: 'second' }),

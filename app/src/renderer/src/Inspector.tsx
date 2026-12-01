@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
-import { DECO_NAMES, DEFAULT_HIGHLIGHT, DEFAULT_MOTION, outlineOf, type Deco, type Highlight, type Look, type Motion, type Outline, type Rgb, type WordLook } from '@core/look'
+import { boxOf, DECO_NAMES, DEFAULT_HIGHLIGHT, DEFAULT_MOTION, outlineOf, type Box, type Deco, type Highlight, type Look, type Motion, type Outline, type Rgb, type WordLook } from '@core/look'
 import type { Pattern } from '@core/pattern'
 import type { Mood, Smart } from '@core/smart'
 import { EASE } from '@core/anim'
@@ -211,6 +211,7 @@ export function Inspector(p: Props) {
   const [savingMine, setSavingMine] = useState<string | null>(null)
   const [imgNote, setImgNote] = useState('')
   const [backdropNote, setBackdropNote] = useState('')
+  const [boxMore, setBoxMore] = useState(false)
   /** A picture file as a data: URL, kept with the look (so it travels with saved styles and brand kits) */
   const pickImage = (f: File | undefined) => {
     if (!f) return
@@ -246,6 +247,14 @@ export function Inspector(p: Props) {
   const OB = outlineOf(B.outline)
   const setO = (o: Partial<Outline>) => p.onLook({ outline: { ...OL, ...o } })
   const ol = (f: keyof Outline): R => ({ dirty: !same(OL[f], OB[f]), reset: () => setO({ [f]: OB[f] }) })
+  // The box, with the settings older saved looks do not have filled in (width and height follow pad)
+  const BX = boxOf(L.box)
+  const BBX = boxOf(B.box)
+  const setB = (b: Partial<Box>) => p.onLook({ box: { ...L.box, ...b } })
+  const bx = (...fs: (keyof Box)[]): R => ({
+    dirty: fs.some((f) => !same(BX[f], BBX[f])),
+    reset: () => setB(Object.fromEntries(fs.map((f) => [f, B.box[f]])) as Partial<Box>),
+  })
   // Words go back to following the caption; highlight and motion to how the app starts
   const wd = (...keys: (keyof WordLook)[]): R => ({
     dirty: keys.some((k) => p.wordLook?.[k] !== undefined),
@@ -376,7 +385,31 @@ export function Inspector(p: Props) {
               <Color label="Colour" value={L.box.color} r={sub('box', 'color')} onChange={(c) => p.onLook({ box: { ...L.box, color: c } })} />
               <Slider label="Opacity" value={L.box.opacity} r={sub('box', 'opacity')} min={0} max={1} onChange={(v) => p.onLook({ box: { ...L.box, opacity: v } })} />
               <Slider label="Corners" value={L.box.round} r={sub('box', 'round')} min={0} max={1} onChange={(v) => p.onLook({ box: { ...L.box, round: v } })} />
-              <Slider label="Padding" value={L.box.pad} r={sub('box', 'pad')} min={0} max={1} onChange={(v) => p.onLook({ box: { ...L.box, pad: v } })} />
+              <Seg label="Width" value={BX.fixed > 0 ? 'fixed' : 'fit'} r={bx('fixed')} onChange={(v) => setB({ fixed: v === 'fixed' ? 0.7 : 0 })}
+                opts={[['fit', 'Fit the text'], ['fixed', 'Same for all']]} />
+              {BX.fixed > 0
+                ? <Slider label="Box width" value={BX.fixed} r={bx('fixed')} min={0.1} max={1} step={0.005} fmt={(v) => `${Math.round(v * 100)}% of the frame`}
+                  onChange={(fixed) => setB({ fixed })} />
+                : <Slider label="Side room" value={BX.padX} r={bx('padX', 'pad')} min={-0.5} max={6} step={0.01} onChange={(padX) => setB({ padX })} />}
+              <Slider label="Height" value={BX.padY} r={bx('padY')} min={-0.5} max={4} step={0.01} onChange={(padY) => setB({ padY })} />
+              {BX.fixed > 0 && <p className="hint2">Every caption gets a box this wide, short or long; a longer caption makes its box just wide enough.</p>}
+              <Row label="Advanced">
+                <Toggle on={boxMore} onChange={setBoxMore}>More box settings</Toggle>
+              </Row>
+              {boxMore && <>
+                <Seg label="Covers" value={BX.fixed > 0 ? 'block' : BX.cover} r={bx('cover')} onChange={(cover) => setB({ cover })}
+                  opts={[['block', 'Whole text'], ['line', 'Each line']]} />
+                {BX.fixed > 0 && BX.cover === 'line' && <p className="hint2">A box the same width for every caption covers the whole text.</p>}
+                <Slider label="Move ←→" value={BX.dx} r={bx('dx')} min={-5} max={5} step={0.05} onChange={(dx) => setB({ dx })} />
+                <Slider label="Move ↑↓" value={BX.dy} r={bx('dy')} min={-5} max={5} step={0.05} onChange={(dy) => setB({ dy })} />
+                <Slider label="Soft edge" value={BX.soft} r={bx('soft')} min={0} max={2} step={0.01} onChange={(soft) => setB({ soft })} />
+                <Slider label="Border" value={BX.border} r={bx('border')} min={0} max={2} step={0.01} onChange={(border) => setB({ border })} />
+                {BX.border > 0 && <>
+                  <Color label="Border colour" value={BX.borderColor} r={bx('borderColor')} onChange={(borderColor) => setB({ borderColor })} />
+                  {drawnNote}
+                </>}
+                <p className="hint2">Tip: Opacity 0 with a Border gives an outlined box.</p>
+              </>}
             </Section>
             <Section title={<>Full-frame background <Toggle on={L.backdrop.on} onChange={(on) => p.onLook({ backdrop: { ...L.backdrop, on } })}>On</Toggle></>} off={!L.backdrop.on} r={lk('backdrop')}>
               <Seg label="Type" value={L.backdrop.mode} r={sub('backdrop', 'mode')} onChange={(mode) => p.onLook({ backdrop: { ...L.backdrop, mode } })}

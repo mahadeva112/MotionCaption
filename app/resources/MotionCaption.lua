@@ -536,8 +536,14 @@ local function shade(t, L, withBox)
     end
     if withBox and L.box then
         local c = L.box.color
-        element(t, 4, { ElementShape4 = 2, Level4 = 1, Red4 = c[1], Green4 = c[2], Blue4 = c[3], Opacity4 = L.box.opacity,
-            ExtendHorizontal4 = L.box.pad * 0.4, ExtendVertical4 = L.box.pad * 0.25, Round4 = L.box.round })
+        -- Level 0 (Text) is one box round the whole text, 1 (Line) one per line. Width and
+        -- height have their own room (padY; older jobs have pad for both). The box moves by
+        -- Offset4 (dx, dy x 0.1 of Text+'s unit, core/look.ts BOX_MOVE) and softens as the shadow does.
+        local b = L.box
+        local dx, dy, soft = (b.dx or 0) * 0.1, (b.dy or 0) * 0.1, (b.soft or 0) * 16
+        element(t, 4, { ElementShape4 = 2, Level4 = b.line and 1 or 0, Red4 = c[1], Green4 = c[2], Blue4 = c[3], Opacity4 = b.opacity,
+            ExtendHorizontal4 = b.pad * 0.4, ExtendVertical4 = (b.padY or b.pad) * 0.25, Round4 = b.round,
+            Offset4 = { dx, dy }, SoftnessX4 = soft, SoftnessY4 = soft })
     end
 end
 
@@ -1277,7 +1283,7 @@ local LAYER_INPUTS = { "Font", "Style", "Size", "CharacterSpacing", "LineSpacing
     "HorizontalJustificationNew", "AngleZ",
     "Enabled2", "Thickness2", "Red2", "Green2", "Blue2", "OutsideOnly2", "Opacity2", "SoftnessX2",
     "Enabled3", "Red3", "Green3", "Blue3", "Opacity3", "SoftnessX3", "Offset3",
-    "Enabled4", "Red4", "Green4", "Blue4", "Opacity4", "Round4", "ExtendHorizontal4" }
+    "Enabled4", "Red4", "Green4", "Blue4", "Opacity4", "Round4", "ExtendHorizontal4", "ExtendVertical4", "Level4", "Offset4", "SoftnessX4" }
 
 -- A video clip's Text+: the text and look of its longest Text+ (Text+ titles, and Fusion
 -- titles built on Text+). Clips with no Fusion comp (footage, Edit page "Text") give nil.

@@ -1,6 +1,6 @@
-import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type PointerEvent, type ReactNode } from 'react'
+import { Fragment, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type PointerEvent, type ReactNode } from 'react'
 import type { CompiledCue, Rgb, TimedTrack } from '@core/compile'
-import { BOX_EXTEND, countUp, LINE_OF_SIZE, OUTLINE_REACH, SHADOW_OFFSET, SHADOW_SOFT, SOFT_W, STROKE_THICK, textPx } from '@core/look'
+import { BOX_BORDER, BOX_EXTEND, BOX_MOVE, countUp, LINE_OF_SIZE, OUTLINE_REACH, SHADOW_OFFSET, SHADOW_SOFT, SOFT_W, STROKE_THICK, textPx } from '@core/look'
 import { num, pt, valueAt } from '@core/sample'
 import { clock, media, useClock } from './clock'
 import { cssFace, fontDescent, fontHeight } from './fonts'
@@ -534,7 +534,37 @@ export function Caption({ cue, ms, W, H, aspect, selWord, blockRef, onDown, onMo
   const sweep = deco.length ? sweepStyle(deco, ms) : null
   // Boxes as Text+ draws them (core/look.ts): the line box, wider by the font's descent at each end
   const descent = fontDescent(L.font, L.style)
-  const boxPad = L.box ? `${L.box.pad * BOX_EXTEND.y * U}px ${descent * fontPx + L.box.pad * BOX_EXTEND.x * U}px` : 0
+  const B = L.box
+  const boxX = B ? descent * fontPx + B.pad * BOX_EXTEND.x * U : 0
+  const boxY = B ? (B.padY ?? B.pad) * BOX_EXTEND.y * U : 0
+  const boxPad = B ? `${boxY}px ${boxX}px` : 0
+  // The box's paint: its colour, corners and border (a line inside its edge, so the box keeps its size)
+  const borderPx = B?.border ? Math.max(0.5, B.border.width * BOX_BORDER * U) : 0
+  const boxPaint: CSSProperties | null = B ? {
+    background: css(B.color, B.opacity), borderRadius: B.round * U,
+    ...(B?.border ? { boxShadow: `inset 0 0 0 ${borderPx}px ${css(B.border.color)}` } : {}),
+  } : null
+  // Boxes per line that overlap get one border round them all: the solid boxes, less themselves
+  // shrunk by the border's width
+  const ringId = `mc-boxring-${Math.round(borderPx * 100)}`
+  // Moved and softened as Text+ does it (Offset4 in its unit, Softness as the shadow's)
+  const boxFx: CSSProperties | undefined = B && (B.dx || B.dy || B.soft) ? {
+    ...(B.dx || B.dy ? { transform: `translate(${(B.dx ?? 0) * BOX_MOVE * U}px, ${-(B.dy ?? 0) * BOX_MOVE * U}px)` } : {}),
+    ...(B.soft ? { filter: `blur(${B.soft * SHADOW_SOFT * SOFT_W * W}px)` } : {}),
+  } : undefined
+  /** A box per line: each line's copy, with the box's room round it (and taken back, so the
+   *  copy lies exactly on the letters). Text+ draws them as one shape, so where two lines'
+   *  boxes overlap it is no darker: the fill goes on solid and fades as one layer. */
+  const lineBoxes = (copy: (i: number) => ReactNode, paint: CSSProperties) => {
+    const lines: number[][] = [[]]
+    chars.forEach((ch, i) => (ch === '\n' ? lines.push([]) : lines[lines.length - 1]!.push(i)))
+    return lines.map((ix, li) => (
+      <Fragment key={'bl' + li}>
+        {li > 0 && <br />}
+        {ix.length > 0 && <span className="vboxline" style={{ ...paint, padding: boxPad, margin: `0 ${-boxX}px` }}>{ix.map(copy)}</span>}
+      </Fragment>
+    ))
+  }
   const wordBoxPad = (px: number) => `${WORD_BOX.y * unitOf(px)}px ${descent * px + WORD_BOX.x * unitOf(px)}px`
 
   /** One letter as drawn: its letter animation, its word's colour and effect. Behind (the
@@ -627,11 +657,29 @@ export function Caption({ cue, ms, W, H, aspect, selWord, blockRef, onDown, onMo
       >
         {deco.length > 0 && decoBack(deco, ms, L.align, cue.endMs - cue.startMs)}
         {shade(fontPx, boxPad, (k) => chars.map((ch, i) => (ch === '\n' ? <br key={k + i} /> : charEl(i, k))))}
-        {L.box && <span className="vback" aria-hidden style={{
-          background: css(L.box.color, L.box.opacity), borderRadius: L.box.round * U,
+        {B && !B.line && <span className="vback" aria-hidden style={{
+          ...boxPaint, ...boxFx,
           // The box grows and shrinks with the letter space, as Text+'s does
           ...(spreadEm && longest > 1 ? { left: `${-anchor * (longest - 1) * spreadEm}em`, right: `${-(1 - anchor) * (longest - 1) * spreadEm}em` } : {}),
         }} />}
+        {B?.line && (
+          <span className="vback" aria-hidden style={boxFx}>
+            <span className="vline" style={{ padding: boxPad, color: 'transparent', opacity: B.opacity }}>
+              {lineBoxes((i) => charEl(i, 'bx'), { background: css(B.color), borderRadius: B.round * U })}
+            </span>
+            {B.border && <>
+              <svg className="vdefs" width="0" height="0" aria-hidden>
+                <filter id={ringId} x="-10%" y="-10%" width="120%" height="120%">
+                  <feMorphology in="SourceAlpha" operator="erode" radius={borderPx} result="inner" />
+                  <feComposite in="SourceGraphic" in2="inner" operator="out" />
+                </filter>
+              </svg>
+              <span className="vline" style={{ padding: boxPad, color: 'transparent', filter: `url(#${ringId})` }}>
+                {lineBoxes((i) => charEl(i, 'bb'), { background: css(B.border.color), borderRadius: B.round * U })}
+              </span>
+            </>}
+          </span>
+        )}
         {img && <img className={'vimg ' + img.place} src={img.src} alt="" draggable={false} style={{ height: img.size * fontPx }} />}
         {behind(fontPx, boxPad, (k) => chars.map((ch, i) => (ch === '\n' ? <br key={k + i} /> : charEl(i, k))))}
         <span className={G ? 'vtext grad' : 'vtext'} style={gradLayer ?? undefined}>

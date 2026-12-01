@@ -2,8 +2,8 @@ import { EASE, type Fixed, type Key, type Letters, type Target, type Track, type
 import type { Cue } from './srt.ts'
 import { presetById, wordFxById } from './presets.ts'
 import {
-  autoWords, centerOf, DEFAULT_HIGHLIGHT, DEFAULT_LOOK, DEFAULT_MOTION, layout, letters as lettersOf, outlineOf,
-  type Deco, type FontHeight, type Highlight, type ImagePlace, type Look, type Measure, type Motion, type Rgb, type WordLook,
+  autoWords, BOX_EXTEND, boxOf, centerOf, DEFAULT_HIGHLIGHT, DEFAULT_LOOK, DEFAULT_MOTION, layout, letters as lettersOf, LINE_OF_SIZE, outlineOf,
+  roughFontHeight, type Box, type Deco, type FontHeight, type Highlight, type ImagePlace, type Look, type Measure, type Motion, type Rgb, type WordLook,
 } from './look.ts'
 
 export type { Rgb } from './look.ts'
@@ -40,7 +40,15 @@ export interface TextLook {
     outside?: boolean; opacity?: number; soft?: number; second?: { width: number; color: Rgb }
   }
   shadow?: { blur: number; distance: number; opacity: number; color: Rgb }
-  box?: { color: Rgb; opacity: number; round: number; pad: number }
+  /** pad is padX (older jobs: both ways); the rest are left out at their plain values */
+  box?: {
+    color: Rgb; opacity: number; round: number; pad: number; padY?: number
+    /** One box per line (Text+ Level Line) instead of one round the whole text */
+    line?: boolean
+    dx?: number; dy?: number; soft?: number
+    /** Drawn by the app only (Finished clips) */
+    border?: { width: number; color: Rgb }
+  }
   /** Full-frame background rendered by the app for Finished clips. */
   backdrop?: Look['backdrop']
   /** Drawn by the app only (Finished clips); a Text+ caption has the first colour, no picture, the final numbers */
@@ -323,6 +331,28 @@ const ownText = (w: WordLook) => Math.abs((w.scale ?? 1) - 1) > 0.02 || (w.raise
 
 const shows = (w: WordLook) => (w.scale ?? 1) !== 1 || w.color || (w.effect && w.effect !== 'none') || w.box || (w.raise ?? 0) !== 0
 
+// ── Box ────────────────────────────────────────────────────────────────────
+
+/** A font's descent, in em, when the real one is not at hand here (Text+ widens a box by it at each end) */
+const ROUGH_DESCENT = 0.24
+/** One em of the caption's font, as a share of the frame width (core/look.ts textPx) */
+const fontShare = (size: number, fontHeight = roughFontHeight('', '')) => (LINE_OF_SIZE * size) / fontHeight
+
+/** The box as the bridge and the preview draw it. A fixed width becomes this caption's own
+ *  side room: what the text leaves of that width, shared out to both sides. */
+export function boxOut(b: Box, size: number, textWidth: number, em: number): NonNullable<TextLook['box']> {
+  const x = boxOf(b)
+  let padX = x.padX
+  if (x.fixed > 0) padX = Math.max(0, (x.fixed - textWidth - 2 * ROUGH_DESCENT * em) / (2 * BOX_EXTEND.x * size))
+  return {
+    color: x.color, opacity: x.opacity, round: x.round, pad: Math.round(padX * 1e4) / 1e4,
+    ...(x.padY !== padX ? { padY: x.padY } : {}),
+    ...(x.cover === 'line' && !(x.fixed > 0) ? { line: true } : {}),
+    ...(x.dx ? { dx: x.dx } : {}), ...(x.dy ? { dy: x.dy } : {}), ...(x.soft ? { soft: x.soft } : {}),
+    ...(x.border > 0 ? { border: { width: x.border, color: x.borderColor } } : {}),
+  }
+}
+
 // ── Caption ────────────────────────────────────────────────────────────────
 
 const ALIGN = { left: 0, center: 1, right: 2 } as const
@@ -431,7 +461,7 @@ export function compileCue(cue: Cue, presetId: string, opts: Partial<CompileOpts
       align: ALIGN[look.align], fill: look.fill, center, rotation: look.rotation,
       ...(look.outline.on ? { outline: outlineOut(look.outline) } : {}),
       ...(look.shadow.on ? { shadow: { blur: look.shadow.blur, distance: look.shadow.distance, opacity: look.shadow.opacity, color: look.shadow.color } } : {}),
-      ...(look.box.on ? { box: { color: look.box.color, opacity: look.box.opacity, round: look.box.round, pad: look.box.pad } } : {}),
+      ...(look.box.on ? { box: boxOut(look.box, look.size, laid.width, fontShare(look.size, opts.fontHeight?.(font, style))) } : {}),
       ...(look.backdrop.on ? { backdrop: look.backdrop } : {}),
       ...(look.gradient.on ? { gradient: { color: look.gradient.color, angle: look.gradient.angle } } : {}),
       ...(look.image.on && look.image.src ? { image: { src: look.image.src, size: look.image.size, place: look.image.place } } : {}),
